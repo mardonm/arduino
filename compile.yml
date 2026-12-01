@@ -1,0 +1,55 @@
+name: Compile ESP32
+run-name: Workbench ${{ inputs.ticket }}
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        required: true
+        type: string
+      project:
+        required: true
+        type: string
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.5.1
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: esp32-linux-core-3.3.12-v1
+      - name: Build firmware
+        run: python3 tools/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workbench-result
+          path: result.json
+          retention-days: 1
+  deliver:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: workbench-result
+      - uses: actions/github-script@v7
+        id: publish
+        with:
+          script: |
+            const data = require('fs').readFileSync('result.json');
+            if (data.length > 16000000) throw Error('Result too large');
+            const blob = await github.rest.git.createBlob({...context.repo, content: data.toString('base64'), encoding:'base64'});
+            core.setOutput('sha', blob.data.sha);
+      - name: Result ${{ steps.publish.outputs.sha }}
+        run: echo "Build result ready"
