@@ -203,6 +203,13 @@ async function build(upload) {
       method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',...(body?{'Content-Type':'application/json'}:{})},
       ...(body?{body:JSON.stringify(body)}:{})
     });
+    if (r.status === 404) {
+      if (!path) throw Error('Repository '+repo+' was not found. Check owner/repository and token access.');
+      if (path.endsWith('/dispatches')) {
+        throw Error('GitHub could not start Compile ESP32 in '+repo+'. Check that .github/workflows/compile.yml is on the default branch and that Compile ESP32 appears under Actions.');
+      }
+      throw Error('GitHub could not find the build result at '+path+'. Check the linked Actions run.');
+    }
     if(!r.ok)throw Error('GitHub '+r.status+' · '+((await r.json()).message||r.statusText));
     const text=await r.text();return text?JSON.parse(text):{};
   }
